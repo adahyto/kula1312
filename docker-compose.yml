@@ -14,6 +14,15 @@ services:
     # Caps so that one runaway container cannot take the whole server down (peak use 2026-10-09: ~30 MB)
     mem_limit: 512m
     pids_limit: 256
+    # Docker marks the container unhealthy when the app stops answering (docker ps, `compose up --wait` in deploys);
+    # it does not restart it by itself. /health answers JSON, so it is never counted as a visit
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO /dev/null http://127.0.0.1:3009/health || exit 1']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+      start_interval: 2s
     build:
       context: ./app
     ports:
@@ -23,6 +32,18 @@ services:
     restart: always
     mem_limit: 128m
     pids_limit: 64
+    # Started once the app answers (only `compose up` keeps this order; after a reboot Docker starts both at once)
+    depends_on:
+      nodeserver:
+        condition: service_healthy
+    # nginx and the app behind it answer /health (also catches nginx holding an old address of nodeserver)
+    healthcheck:
+      test: ['CMD-SHELL', 'curl -fsS -o /dev/null http://127.0.0.1/health || exit 1']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+      start_interval: 2s
     build:
       context: ./nginx
     ports:
